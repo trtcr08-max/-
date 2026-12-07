@@ -1,0 +1,2531 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>台北捷運｜大型維安事件應變指揮系統 (v2.6)</title>
+  <style>
+    :root {
+      --mrt-blue: #00509E;
+      --mrt-blue-dark: #003870;
+      --mrt-green: #009A44;
+      --mrt-green-dark: #007533;
+      --alert-red: #DC2626;
+      --alert-red-bg: #FEF2F2;
+      --alert-red-border: #FECACA;
+      --alert-amber: #D97706;
+      --alert-amber-bg: #FFFBEB;
+      --safe-green: #059669;
+      --safe-green-bg: #ECFDF5;
+      --safe-green-border: #A7F3D0;
+      --bg-page: #F1F5F9;
+      --bg-card: #FFFFFF;
+      --text-main: #0F172A;
+      --text-sub: #475569;
+      --border-light: #CBD5E1;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      padding: 0 0 82px 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.5;
+    }
+
+    /* 置頂精簡戰情列（可收合，避免遮擋手機操作區） */
+    .sticky-header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: linear-gradient(135deg, var(--mrt-blue) 0%, #006680 55%, var(--mrt-green) 100%);
+      color: #FFFFFF;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16);
+    }
+
+    .header-inner {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 8px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .top-bar-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .brand-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .brand-badge {
+      display: inline-block;
+      background: #FBBF24;
+      color: #0F172A;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 1px 6px;
+      border-radius: 5px;
+      vertical-align: middle;
+      margin-right: 4px;
+    }
+
+    .app-title {
+      margin: 0;
+      font-size: 14.5px;
+      font-weight: 900;
+      letter-spacing: 0.2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .collapse-btn {
+      min-height: 36px;
+      padding: 0 9px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      background: rgba(15, 23, 42, 0.35);
+      color: #FFFFFF;
+      font-size: 11.5px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .collapse-btn:active {
+      transform: scale(0.96);
+    }
+
+    /* 計時器模組（精簡化） */
+    .timer-box {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(15, 23, 42, 0.48);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      padding: 3px 6px;
+      border-radius: 10px;
+      flex-shrink: 0;
+    }
+
+    .timer-readout {
+      text-align: right;
+      padding-right: 3px;
+    }
+
+    .timer-label {
+      font-size: 9px;
+      color: #CBD5E1;
+      line-height: 1;
+    }
+
+    .timer-digits {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 16px;
+      font-weight: 900;
+      color: #FDE047;
+      line-height: 1.15;
+    }
+
+    .icon-btn {
+      min-width: 36px;
+      min-height: 36px;
+      border: none;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-weight: 800;
+      transition: transform 0.1s ease;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.95);
+    }
+
+    .btn-start {
+      background: #10B981;
+      color: #064E3B;
+    }
+
+    .btn-pause {
+      background: #F59E0B;
+      color: #451A03;
+    }
+
+    .btn-reset-sm {
+      background: rgba(255, 255, 255, 0.18);
+      color: #FFFFFF;
+    }
+
+    /* 車站與黃金階段列 */
+    .station-phase-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    @media (min-width: 640px) {
+      .station-phase-grid {
+        grid-template-columns: 1.1fr 1fr;
+        gap: 8px;
+      }
+      .app-title {
+        font-size: 17px;
+      }
+    }
+
+    .station-select-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      border-radius: 10px;
+      padding: 0 8px;
+      min-height: 38px;
+    }
+
+    .station-select-label {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #E0F2FE;
+      white-space: nowrap;
+    }
+
+    .station-select {
+      width: 100%;
+      min-height: 38px;
+      background: transparent;
+      border: none;
+      color: #FFFFFF;
+      font-size: 13px;
+      font-weight: 900;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .station-select option {
+      color: #0F172A;
+      background: #FFFFFF;
+    }
+
+    .phase-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 10px;
+      min-height: 38px;
+      background: var(--alert-red);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      font-weight: 900;
+      font-size: 12px;
+    }
+
+    .phase-banner.phase-2 {
+      background: #D97706;
+    }
+
+    .phase-banner.phase-3 {
+      background: #1D4ED8;
+    }
+
+    .phase-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      display: inline-block;
+      margin-right: 4px;
+      animation: blink 1.2s infinite;
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+
+    .phase-tag {
+      font-size: 10px;
+      background: rgba(0, 0, 0, 0.28);
+      padding: 2px 6px;
+      border-radius: 6px;
+      white-space: nowrap;
+      display: none;
+    }
+
+    @media (min-width: 640px) {
+      .phase-tag {
+        display: inline-block;
+      }
+    }
+
+    /* 可收合的延伸資訊區（鄰站、情境切換） */
+    .collapsible-details {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .sticky-header.collapsed .collapsible-details {
+      display: none;
+    }
+
+    /* 聯防鄰站提示列 */
+    .neighbor-bar {
+      background: rgba(15, 23, 42, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 9px;
+      padding: 6px 10px;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .neighbor-title {
+      color: #6EE7B7;
+      font-weight: 900;
+      white-space: nowrap;
+    }
+
+    .neighbor-names {
+      color: #FFFFFF;
+      font-weight: 800;
+    }
+
+    /* 情境切換區 */
+    .scenario-strip {
+      background: #0F172A;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .scenario-strip-inner {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 7px 12px 9px;
+    }
+
+    .scenario-hint {
+      font-size: 10.5px;
+      color: #94A3B8;
+      font-weight: 700;
+      margin-bottom: 5px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .scenario-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+
+    @media (min-width: 640px) {
+      .scenario-grid {
+        grid-template-columns: repeat(4, 1fr);
+        gap: 8px;
+      }
+    }
+
+    .scen-btn {
+      min-height: 42px;
+      padding: 5px 8px;
+      border-radius: 9px;
+      border: 1px solid #334155;
+      background: #1E293B;
+      color: #E2E8F0;
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+
+    .scen-btn:active {
+      transform: scale(0.98);
+    }
+
+    .scen-btn.active {
+      background: linear-gradient(135deg, #DC2626 0%, #B91C1C 100%);
+      border: 1.5px solid #FDE047;
+      color: #FFFFFF;
+    }
+
+    .scen-btn-title {
+      font-size: 12px;
+      font-weight: 900;
+      line-height: 1.2;
+    }
+
+    .scen-btn-sub {
+      font-size: 10px;
+      opacity: 0.85;
+      margin-top: 1px;
+    }
+
+    /* 主內容容器 */
+    .main-container {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* 通用卡片 */
+    .card {
+      background: var(--bg-card);
+      border-radius: 14px;
+      border: 1px solid #E2E8F0;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+      overflow: hidden;
+    }
+
+    .card-header {
+      padding: 10px 14px;
+      background: #0F172A;
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-header.blue-grad {
+      background: linear-gradient(90deg, var(--mrt-blue), #0284C7);
+    }
+
+    .card-header.green-grad {
+      background: linear-gradient(90deg, var(--mrt-green-dark), var(--mrt-blue));
+    }
+
+    .card-header-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .step-badge {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      background: var(--alert-red);
+      color: #FFFFFF;
+      font-size: 13px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .step-badge.white {
+      background: #FFFFFF;
+      color: var(--mrt-blue);
+    }
+
+    .step-badge.green {
+      background: #10B981;
+      color: #064E3B;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 14.5px;
+      font-weight: 900;
+    }
+
+    .card-subtitle {
+      margin: 1px 0 0 0;
+      font-size: 11px;
+      color: #CBD5E1;
+    }
+
+    .card-body {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* 到站交接 4 確認快檢卡 */
+    .handover-box {
+      background: #F8FAFC;
+      border: 1.5px solid #0284C7;
+      border-radius: 12px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .handover-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .handover-title {
+      font-size: 13px;
+      font-weight: 900;
+      color: #0369A1;
+    }
+
+    .handover-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    @media (min-width: 640px) {
+      .handover-grid {
+        grid-template-columns: repeat(4, 1fr);
+      }
+    }
+
+    .ho-card {
+      border-radius: 10px;
+      border: 1.5px solid #FCA5A5;
+      background: #FEF2F2;
+      color: #991B1B;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .ho-card.ok {
+      border-color: #059669;
+      background: #ECFDF5;
+      color: #065F46;
+    }
+
+    .ho-btn {
+      min-height: 48px;
+      width: 100%;
+      padding: 7px 9px;
+      border: none;
+      background: transparent;
+      color: inherit;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 2px;
+    }
+
+    .ho-label {
+      font-size: 11px;
+      font-weight: 800;
+      opacity: 0.85;
+    }
+
+    .ho-val {
+      font-size: 12.5px;
+      font-weight: 900;
+    }
+
+    .train-sub-options {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px 9px 9px;
+      border-top: 1px dashed rgba(5, 150, 105, 0.35);
+    }
+
+    .train-sub-options.show {
+      display: flex;
+    }
+
+    .train-opt-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #064E3B;
+      cursor: pointer;
+    }
+
+    .train-opt-label input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: #059669;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    /* 外線直撥按鈕樣式 */
+    .dial-panel {
+      background: #EFF6FF;
+      border: 1.5px solid #93C5FD;
+      border-radius: 12px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .dial-section-title {
+      font-size: 12px;
+      font-weight: 900;
+      color: #1E3A8A;
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .dial-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 6px;
+    }
+
+    @media (min-width: 640px) {
+      .dial-grid {
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+      }
+    }
+
+    .dial-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 44px;
+      padding: 6px 10px;
+      border-radius: 9px;
+      text-decoration: none;
+      font-weight: 900;
+    }
+
+    .dial-btn-red {
+      background: #DC2626;
+      color: #FFFFFF;
+    }
+
+    .dial-btn-blue {
+      background: #00509E;
+      color: #FFFFFF;
+    }
+
+    .dial-btn-green {
+      background: #007533;
+      color: #FFFFFF;
+    }
+
+    .dial-btn-info {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .dial-btn-name {
+      font-size: 11px;
+      opacity: 0.92;
+      line-height: 1.15;
+    }
+
+    .dial-btn-num {
+      font-size: 13.5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      line-height: 1.25;
+    }
+
+    .dial-inline-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .dial-chip-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 36px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: #FFFFFF;
+      border: 1.5px solid #0284C7;
+      color: #0369A1;
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 900;
+    }
+
+    /* 通報矩陣 4 卡片 */
+    .comm-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+
+    @media (min-width: 640px) {
+      .comm-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+      }
+    }
+
+    .comm-item {
+      border: 1px solid #CBD5E1;
+      border-radius: 10px;
+      padding: 10px;
+      background: #F8FAFC;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .comm-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .comm-name {
+      font-size: 13.5px;
+      font-weight: 900;
+      color: var(--mrt-blue);
+    }
+
+    .comm-desc {
+      margin: 0;
+      font-size: 12px;
+      color: var(--text-sub);
+    }
+
+    .status-pill {
+      min-height: 38px;
+      min-width: 84px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 900;
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+
+    .status-0 {
+      background: #FEE2E2;
+      color: #B91C1C;
+      border-color: #FCA5A5;
+    }
+
+    .status-2 {
+      background: #059669;
+      color: #FFFFFF;
+      border-color: #047857;
+    }
+
+    /* 快速填報區 */
+    .quick-edit-box {
+      background: #F1F5F9;
+      border: 1px solid #CBD5E1;
+      border-radius: 12px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .quick-edit-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .quick-edit-label {
+      font-size: 12px;
+      font-weight: 900;
+      color: #1E293B;
+    }
+
+    .btn-time {
+      min-height: 38px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: none;
+      background: var(--mrt-blue);
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-bottom: 6px;
+    }
+
+    .chip-btn {
+      min-height: 30px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid #93C5FD;
+      background: #EFF6FF;
+      color: #1E40AF;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .field-group label {
+      display: block;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #334155;
+      margin-bottom: 4px;
+    }
+
+    .field-input {
+      width: 100%;
+      min-height: 42px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      border: 1px solid #94A3B8;
+      background: #FFFFFF;
+      font-size: 13px;
+      font-weight: 700;
+      color: #0F172A;
+      outline: none;
+    }
+
+    .report-textarea {
+      width: 100%;
+      min-height: 70px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      border: 1px solid #94A3B8;
+      background: #FFFFFF;
+      font-size: 13px;
+      font-weight: 700;
+      color: #0F172A;
+      outline: none;
+      resize: vertical;
+    }
+
+    .report-fields-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .input-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+
+    @media (min-width: 640px) {
+      .input-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    /* LINE 通報預覽黑框 */
+    .report-box {
+      background: #0F172A;
+      color: #F8FAFC;
+      border-radius: 12px;
+      padding: 12px;
+      border: 1px solid #334155;
+    }
+
+    .report-box-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+
+    .report-box-title {
+      font-size: 12px;
+      font-weight: 900;
+      color: #34D399;
+    }
+
+    .btn-copy-primary {
+      min-height: 38px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: none;
+      background: #10B981;
+      color: #022C22;
+      font-size: 12.5px;
+      font-weight: 900;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .report-pre {
+      margin: 0;
+      padding: 10px;
+      background: #020617;
+      border-radius: 8px;
+      border: 1px solid #1E293B;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Microsoft JhengHei", monospace;
+      font-size: 12.5px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: #F1F5F9;
+    }
+
+    /* 紅綠燈決策卡 */
+    .traffic-red {
+      background: var(--alert-red-bg);
+      border: 1.5px solid var(--alert-red);
+      border-radius: 12px;
+      padding: 12px;
+    }
+
+    .traffic-green {
+      background: var(--safe-green-bg);
+      border: 1.5px solid var(--safe-green);
+      border-radius: 12px;
+      padding: 12px;
+    }
+
+    .traffic-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 900;
+      margin-bottom: 8px;
+    }
+
+    .traffic-red .traffic-header { color: #B91C1C; }
+    .traffic-green .traffic-header { color: #065F46; }
+
+    .traffic-badge {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      color: #FFFFFF;
+      font-size: 11.5px;
+      font-weight: 900;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .traffic-red .traffic-badge { background: var(--alert-red); }
+    .traffic-green .traffic-badge { background: var(--safe-green); }
+
+    .rule-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .rule-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .traffic-red .rule-list li { color: #7F1D1D; }
+    .traffic-green .rule-list li { color: #064E3B; }
+
+    /* 防護用具速查區 */
+    .equip-box {
+      background: #FFFBEB;
+      border: 1.5px solid #F59E0B;
+      border-radius: 12px;
+      padding: 12px;
+    }
+
+    .equip-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+
+    .equip-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 14px;
+      font-weight: 900;
+      color: #92400E;
+    }
+
+    .equip-badge {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #D97706;
+      color: #FFFFFF;
+      font-size: 11.5px;
+      font-weight: 900;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .equip-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+
+    @media (min-width: 640px) {
+      .equip-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .equip-item {
+      background: #FFFFFF;
+      border: 1px solid #FDE68A;
+      border-radius: 9px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .equip-item.recommended {
+      background: #FEF3C7;
+      border: 1.5px solid #D97706;
+    }
+
+    .equip-item-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .equip-name {
+      font-size: 13px;
+      font-weight: 900;
+      color: #1E293B;
+    }
+
+    .equip-rec-tag {
+      font-size: 10px;
+      font-weight: 900;
+      background: #DC2626;
+      color: #FFFFFF;
+      padding: 1px 6px;
+      border-radius: 5px;
+    }
+
+    .equip-loc {
+      font-size: 12px;
+      font-weight: 800;
+      color: #00509E;
+    }
+
+    /* 五大角色任務清單 */
+    .progress-wrap {
+      margin-top: 6px;
+      background: #334155;
+      height: 8px;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #34D399, #2DD4BF);
+      transition: width 0.25s ease;
+    }
+
+    .role-card {
+      border: 1px solid #CBD5E1;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #FFFFFF;
+    }
+
+    .role-card-head {
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 900;
+      color: #FFFFFF;
+    }
+
+    .bg-role-1 { background: var(--mrt-blue); }
+    .bg-role-2 { background: var(--mrt-green); }
+    .bg-role-3 { background: #B91C1C; }
+    .bg-role-4 { background: #D97706; }
+    .bg-role-5 { background: #334155; }
+
+    .task-row {
+      min-height: 46px;
+      padding: 8px 12px;
+      border-top: 1px solid #E2E8F0;
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      cursor: pointer;
+    }
+
+    .task-row:first-child { border-top: none; }
+    .task-row.checked { background: #F0FDF4; }
+
+    .task-checkbox {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      border: 2px solid #64748B;
+      background: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: transparent;
+      font-weight: 900;
+      font-size: 14px;
+    }
+
+    .task-row.checked .task-checkbox {
+      background: var(--safe-green);
+      border-color: var(--safe-green);
+      color: #FFFFFF;
+    }
+
+    .task-text {
+      font-size: 13px;
+      font-weight: 700;
+      color: #1E293B;
+    }
+
+    .task-row.checked .task-text {
+      text-decoration: line-through;
+      color: #64748B;
+    }
+
+    /* 人潮管制雙模式 */
+    .rescue-exit-box {
+      background: #EFF6FF;
+      border: 1.5px solid #2563EB;
+      border-radius: 10px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .rescue-exit-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .rescue-exit-label {
+      font-size: 12.5px;
+      font-weight: 900;
+      color: #1E3A8A;
+    }
+
+    .exit-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .exit-chip {
+      min-height: 32px;
+      padding: 3px 9px;
+      border-radius: 7px;
+      border: 1px solid #93C5FD;
+      background: #FFFFFF;
+      color: #1D4ED8;
+      font-size: 11.5px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .mode-switch-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+
+    @media (min-width: 640px) {
+      .mode-switch-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .mode-btn {
+      min-height: 48px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1.5px solid #CBD5E1;
+      background: #F8FAFC;
+      color: #334155;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .mode-btn.active-evac {
+      background: #FEF2F2;
+      border-color: var(--alert-red);
+      color: #991B1B;
+    }
+
+    .mode-btn.active-rescue {
+      background: #EFF6FF;
+      border-color: var(--mrt-blue);
+      color: #1E3A8A;
+    }
+
+    .mode-btn-title { font-size: 13.5px; font-weight: 900; }
+    .mode-btn-sub { font-size: 11px; font-weight: 700; opacity: 0.85; }
+
+    .zone-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+
+    @media (min-width: 640px) {
+      .zone-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .zone-card {
+      border: 1px solid #CBD5E1;
+      border-radius: 10px;
+      padding: 10px;
+      background: #F8FAFC;
+    }
+
+    .zone-title {
+      font-size: 13px;
+      font-weight: 900;
+      color: var(--mrt-blue);
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .zone-tag {
+      font-size: 10.5px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-weight: 800;
+    }
+
+    .zone-tag.red { background: #FEE2E2; color: #B91C1C; }
+    .zone-tag.blue { background: #DBEAFE; color: #1D4ED8; }
+
+    .zone-desc {
+      margin: 0;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #334155;
+    }
+
+    /* 底部固定快捷操作列 */
+    .bottom-dock {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 40;
+      background: rgba(255, 255, 255, 0.96);
+      border-top: 1px solid #CBD5E1;
+      box-shadow: 0 -3px 10px rgba(0, 0, 0, 0.08);
+    }
+
+    .bottom-dock-inner {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 7px 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dock-btn-main {
+      flex: 1;
+      min-height: 42px;
+      border: none;
+      border-radius: 10px;
+      background: var(--mrt-blue);
+      color: #FFFFFF;
+      font-size: 13px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .dock-btn-sec {
+      min-height: 42px;
+      padding: 0 11px;
+      border-radius: 10px;
+      border: 1px solid #CBD5E1;
+      background: #F1F5F9;
+      color: #1E293B;
+      font-size: 12.5px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .dock-btn-warn {
+      min-height: 42px;
+      padding: 0 11px;
+      border-radius: 10px;
+      border: 1px solid #FCD34D;
+      background: #FEF3C7;
+      color: #92400E;
+      font-size: 12.5px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    /* Toast 提示 */
+    .toast {
+      position: fixed;
+      bottom: 66px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 60;
+      background: #0F172A;
+      color: #FFFFFF;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      font-weight: 800;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      max-width: 92vw;
+    }
+
+    .toast.show { display: flex; }
+
+    .toast-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #10B981;
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="toast" class="toast" role="status" aria-live="polite">
+    <span class="toast-dot"></span>
+    <span id="toast-msg">操作已完成</span>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- 置頂精簡戰情列（支援收合／展開，釋放手機視野） -->
+  <!-- ========================================== -->
+  <header id="sticky-header" class="sticky-header">
+    <div class="header-inner">
+      <div class="top-bar-row">
+        <div class="brand-box">
+          <h1 class="app-title"><span class="brand-badge">信義段</span>維安應變指揮</h1>
+        </div>
+
+        <div class="header-actions">
+          <button id="btn-toggle-header" type="button" class="collapse-btn" onclick="toggleHeaderCollapse()">收合延伸列 ▲</button>
+
+          <!-- 事件經過計時器 -->
+          <div class="timer-box">
+            <div class="timer-readout">
+              <div class="timer-label">經過時間</div>
+              <div id="timer-display" class="timer-digits">00:00</div>
+            </div>
+            <button id="btn-timer-toggle" class="icon-btn btn-start" onclick="toggleTimer()" title="開始/暫停計時" aria-label="開始或暫停計時">
+              <svg id="icon-play" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+              <svg id="icon-pause" width="15" height="15" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+            </button>
+            <button class="icon-btn btn-reset-sm" onclick="resetTimer()" title="歸零計時" aria-label="歸零計時">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                <path d="M3 3v5h5"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 車站選擇與黃金階段指示 -->
+      <div class="station-phase-grid">
+        <div class="station-select-wrap">
+          <span class="station-select-label">車站：</span>
+          <select id="station-select" class="station-select" onchange="onStationChange()">
+            <option value="R09">R09 台大醫院</option>
+            <option value="R08">R08/G10 中正紀念堂</option>
+            <option value="R07">R07/O06 東門</option>
+            <option value="R06">R06 大安森林公園</option>
+            <option value="R05" selected>R05/BR09 大安</option>
+            <option value="R04">R04 信義安和</option>
+            <option value="R03">R03 台北101/世貿</option>
+            <option value="R02">R02 象山</option>
+            <option value="R01">R01 廣慈/奉天宮</option>
+          </select>
+        </div>
+
+        <div id="phase-banner" class="phase-banner">
+          <div>
+            <span class="phase-dot"></span>
+            <span id="phase-title">0–3分 保命隔離</span>
+          </div>
+          <span id="phase-tag" class="phase-tag">保命・隔離・通報</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 可收合的延伸資訊區 -->
+    <div id="collapsible-details" class="collapsible-details">
+      <div class="header-inner" style="padding-top:0; padding-bottom:6px;">
+        <div class="neighbor-bar">
+          <div>
+            <span class="neighbor-title">聯防鄰站：</span>
+            <span id="neighbor-text" class="neighbor-names">文湖線大安站 (BR09，分機 16-3051)、R06 大安森林公園 (分機 4092 / 外線 02-2709-8348)、R04 信義安和 (分機 4072 / 外線 02-2707-2831)</span>
+          </div>
+          <span style="font-size:10.5px; color:#FDE047; font-weight:800; white-space:nowrap;">自動連動</span>
+        </div>
+      </div>
+
+      <!-- 4 大維安情境快速切換 -->
+      <div class="scenario-strip">
+        <div class="scenario-strip-inner">
+          <div class="scenario-hint">
+            <span>維安情境切換：</span>
+            <span id="scen-badge" style="color:#34D399; font-weight:900;">最高戒備</span>
+          </div>
+          <div class="scenario-grid">
+            <button id="scen-btn-attack" class="scen-btn active" onclick="selectScenario('attack')">
+              <div class="scen-btn-title">1. 持械／暴力攻擊</div>
+              <div class="scen-btn-sub">傷人威脅・緊急疏散</div>
+            </button>
+            <button id="scen-btn-explosive" class="scen-btn" onclick="selectScenario('explosive')">
+              <div class="scen-btn-title">2. 疑似爆裂物／危險品</div>
+              <div class="scen-btn-sub">無主包裹・淨空隔離</div>
+            </button>
+            <button id="scen-btn-smoke" class="scen-btn" onclick="selectScenario('smoke')">
+              <div class="scen-btn-title">3. 車站煙霧／縱火恐慌</div>
+              <div class="scen-btn-sub">濃煙逃生・防踩踏</div>
+            </button>
+            <button id="scen-btn-escalate" class="scen-btn" onclick="selectScenario('escalate')">
+              <div class="scen-btn-title">4. 違規升級治安事件</div>
+              <div class="scen-btn-sub">衝突失控・戒備制止</div>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ========================================== -->
+  <!-- 主操作區                                     -->
+  <!-- ========================================== -->
+  <main class="main-container">
+
+    <!-- 區塊 1：跨單位通報矩陣 & 公司真實內部通報範本 -->
+    <section class="card">
+      <div class="card-header">
+        <div class="card-header-left">
+          <span class="step-badge">1</span>
+          <div>
+            <h2 class="card-title">跨單位通報矩陣 & 公司真實內部通報範本</h2>
+            <p class="card-subtitle">點擊右側狀態按鈕切換「未回報 ⇄ 已回報」</p>
+          </div>
+        </div>
+        <button class="btn-copy-primary" onclick="copyReportText()">
+          <span>一鍵複製</span>
+        </button>
+      </div>
+
+      <div class="card-body">
+        <!-- 到站交接 4 確認快檢卡 -->
+        <div class="handover-box">
+          <div class="handover-header">
+            <span class="handover-title">⚡ 到站指揮官交接 4 確認快檢（點擊切換狀態）</span>
+            <span id="handover-summary" style="font-size:11.5px; font-weight:900; color:#B91C1C;">尚有 4 項待確認</span>
+          </div>
+          <div class="handover-grid">
+            <div id="ho-card-train" class="ho-card">
+              <button id="ho-btn-train" class="ho-btn" onclick="toggleHandover('train')">
+                <span class="ho-label">1. 列車動態</span>
+                <span id="ho-val-train" class="ho-val">未確認</span>
+              </button>
+              <div id="train-sub-options" class="train-sub-options">
+                <label class="train-opt-label" onclick="event.stopPropagation()">
+                  <input type="checkbox" id="train-opt-skip" onchange="onTrainOptionChange()" />
+                  <span>1. 安排過站不停</span>
+                </label>
+                <label class="train-opt-label" onclick="event.stopPropagation()">
+                  <input type="checkbox" id="train-opt-normal" onchange="onTrainOptionChange()" />
+                  <span>2. 列車正常進出站</span>
+                </label>
+              </div>
+            </div>
+
+            <div id="ho-card-gate" class="ho-card">
+              <button id="ho-btn-gate" class="ho-btn" onclick="toggleHandover('gate')">
+                <span class="ho-label">2. 人員疏散狀況</span>
+                <span id="ho-val-gate" class="ho-val">未確認</span>
+              </button>
+            </div>
+
+            <div id="ho-card-police" class="ho-card">
+              <button id="ho-btn-police" class="ho-btn" onclick="toggleHandover('police')">
+                <span class="ho-label">3. 警消接應</span>
+                <span id="ho-val-police" class="ho-val">未到場</span>
+              </button>
+            </div>
+
+            <div id="ho-card-casualty" class="ho-card">
+              <button id="ho-btn-casualty" class="ho-btn" onclick="toggleHandover('casualty')">
+                <span class="ho-label">4. 傷患清點</span>
+                <span id="ho-val-casualty" class="ho-val">確認中</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 緊急外線一鍵直撥 & 內部分機速查區 -->
+        <div class="dial-panel">
+          <div>
+            <div class="dial-section-title">
+              <span>📞 緊急外線一鍵直撥（手機點擊直接撥號）</span>
+              <span style="font-size:11px; color:#2563EB; font-weight:800;">含市話外線</span>
+            </div>
+            <div class="dial-grid">
+              <a href="tel:0225505289" class="dial-btn dial-btn-red">
+                <div class="dial-btn-info">
+                  <span class="dial-btn-name">行控中心外線</span>
+                  <span class="dial-btn-num">02-2550-5289</span>
+                </div>
+                <span>📞</span>
+              </a>
+
+              <a href="tel:0223518252" class="dial-btn dial-btn-blue">
+                <div class="dial-btn-info">
+                  <span class="dial-btn-name">段辦公室外線</span>
+                  <span class="dial-btn-num">02-2351-8252</span>
+                </div>
+                <span>📞</span>
+              </a>
+
+              <a id="station-outer-dial-btn" href="tel:0223253272" class="dial-btn dial-btn-green">
+                <div class="dial-btn-info">
+                  <span id="station-outer-dial-name" class="dial-btn-name">R05/BR09 大安外線</span>
+                  <span id="station-outer-dial-num" class="dial-btn-num">02-2325-3272</span>
+                </div>
+                <span>📞</span>
+              </a>
+            </div>
+          </div>
+
+          <div style="border-top:1px dashed #93C5FD; padding-top:6px;">
+            <div class="dial-section-title"><span>🚓 轄區派出所外線一鍵直撥：</span></div>
+            <div id="precinct-dial-wrap" class="dial-inline-wrap"></div>
+          </div>
+
+          <div style="border-top:1px dashed #93C5FD; padding-top:6px;">
+            <div class="dial-section-title"><span>🚉 聯防鄰站外線一鍵直撥：</span></div>
+            <div id="neighbors-dial-wrap" class="dial-inline-wrap"></div>
+          </div>
+
+          <div style="border-top:1px dashed #93C5FD; padding-top:6px; display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:900;">
+            <div>
+              <span style="color:#1E3A8A;">公司內部分機：</span>
+              <span style="color:#DC2626;">紅線 OCC 4000</span> ｜ <span style="color:#007533;">綠線 OCC 5000</span> ｜ <span style="color:#D97706;">橘線 OCC 7000</span> ｜ <span style="color:#00509E;">文湖線 OCC 16-8105</span> ｜ <span style="color:#B91C1C;">捷警 2192</span>
+            </div>
+            <div>
+              <span style="color:#1E3A8A;">事發站詢問處／站務分機：</span>
+              <span id="station-ext-display" style="color:#B91C1C;">R05/BR09 大安：4082 / 16-3051</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4 張通報進度卡 -->
+        <div class="comm-grid">
+          <div class="comm-item">
+            <div class="comm-top">
+              <span class="comm-name">1. 行控中心 (OCC)</span>
+              <button id="comm-btn-occ" class="status-pill status-0" onclick="cycleComm('occ')">未回報</button>
+            </div>
+            <p id="occ-ext-desc" class="comm-desc">分機：紅線 OCC 4000（外線 02-2550-5289）。通報事發站與位置，請求列車過站不停（越站）／hold車／清車及啟動緊急廣播。</p>
+          </div>
+
+          <div class="comm-item">
+            <div class="comm-top">
+              <span class="comm-name" style="color:#B91C1C;">2. 捷運警察隊／轄區警消 (110/119)</span>
+              <button id="comm-btn-police" class="status-pill status-0" onclick="cycleComm('police')">未回報</button>
+            </div>
+            <p id="police-precinct-desc" class="comm-desc">捷運警察隊分機：2192 ｜ 轄區：瑞安街派出所 02-2705-4164。</p>
+          </div>
+
+          <div class="comm-item">
+            <div class="comm-top">
+              <span class="comm-name" style="color:#B45309;">3. 段長／紅綠線運務中心</span>
+              <button id="comm-btn-center" class="status-pill status-0" onclick="cycleComm('center')">未回報</button>
+            </div>
+            <p class="comm-desc">段辦公室外線：02-2351-8252。副段長到站接替值班站長任現場指揮官，盤點進度後完整回報行控中心及運務中心。</p>
+          </div>
+
+          <div class="comm-item">
+            <div class="comm-top">
+              <span class="comm-name" style="color:#007533;">4. 聯防鄰站支援群組</span>
+              <button id="comm-btn-neighbors" class="status-pill status-0" onclick="cycleComm('neighbors')">未回報</button>
+            </div>
+            <p id="neighbors-ext-desc" class="comm-desc">通知聯防鄰站啟動進站限流／只出不進，並集結機動人力與紅龍支援到場。</p>
+          </div>
+        </div>
+
+        <!-- 通報欄位直接填寫區 -->
+        <div class="quick-edit-box">
+          <div class="quick-edit-header">
+            <span class="quick-edit-label">通報內容填寫（【時間】自動抓取、【車站】不帶分機）：</span>
+            <button class="btn-time" onclick="refreshTimestamp()">抓取目前時間</button>
+          </div>
+          <div class="report-fields-stack">
+            <div class="field-group">
+              <label for="input-reason">【事由】直接填寫現場人事時地物與狀況</label>
+              <div class="chip-row">
+                <button type="button" class="chip-btn" onclick="insertChip('input-reason', '一月台 ')">＋一月台</button>
+                <button type="button" class="chip-btn" onclick="insertChip('input-reason', '二月台 ')">＋二月台</button>
+                <button type="button" class="chip-btn" onclick="insertChip('input-reason', 'B1穿堂層 ')">＋B1穿堂層</button>
+                <button type="button" class="chip-btn" onclick="insertChip('input-reason', '近__號出口 ')">＋近__號出口</button>
+                <button type="button" class="chip-btn" onclick="insertChip('input-reason', '__車門位置 ')">＋__車門位置</button>
+                <button type="button" class="chip-btn" onclick="insertChip('input-reason', '站務員巡檢發現')">＋巡檢發現</button>
+                <button type="button" class="chip-btn" onclick="insertChip('input-reason', '旅客按壓緊急對講機通報')">＋對講機通報</button>
+              </div>
+              <textarea id="input-reason" class="report-textarea" oninput="renderReport()" placeholder="請直接填寫事件經過、地點與現場狀況..."></textarea>
+            </div>
+            <div class="field-group">
+              <label for="input-result">【處理結果】直接填寫現場處置與支援進度</label>
+              <div class="chip-row">
+                <button type="button" class="chip-btn" onclick="insertChip('input-result', '啟動全站666緊急疏散廣播、')">＋666廣播</button>
+                <button type="button" class="chip-btn" onclick="insertChip('input-result', '驗票閘門切換緊急全開模式、')">＋閘門全開</button>
+                <button type="button" class="chip-btn" onclick="insertChip('input-result', '行控中心已同意列車過站不停、')">＋過站不停</button>
+                <button type="button" class="chip-btn" onclick="insertChip('input-result', '110/119及捷警已到場接手處置、')">＋警消接手</button>
+                <button type="button" class="chip-btn" onclick="insertChip('input-result', '副段長到站接替值班站長擔任現場指揮官，並完整回報行控中心、')">＋副段長接任</button>
+                <button type="button" class="chip-btn" onclick="insertChip('input-result', '啟動聯防鄰站進站限流支援。')">＋鄰站限流</button>
+              </div>
+              <textarea id="input-result" class="report-textarea" oninput="renderReport()" placeholder="請直接填寫現場處置與回報進度..."></textarea>
+            </div>
+            <div class="input-grid">
+              <div class="field-group">
+                <label for="input-legal">【是否違法/違規】直接填寫</label>
+                <input id="input-legal" class="field-input" type="text" value="" oninput="renderReport()" placeholder="請直接填寫是否涉及違法／違規..." />
+              </div>
+              <div class="field-group">
+                <label for="input-followup">【後續追蹤】直接填寫</label>
+                <input id="input-followup" class="field-input" type="text" value="" oninput="renderReport()" placeholder="請直接填寫後續警消配合、NVR或紀錄事項..." />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 公司真實內部通報範本即時預覽 -->
+        <div class="report-box">
+          <div class="report-box-top">
+            <span class="report-box-title">公司真實內部通報範本（可直接貼入公務機 LINE 群組）：</span>
+            <button class="btn-copy-primary" onclick="copyReportText()">一鍵複製標準 LINE 通報話術</button>
+          </div>
+          <pre id="report-preview" class="report-pre"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- 區塊 2：秒懂紅綠燈決策卡 -->
+    <section class="card">
+      <div class="card-header blue-grad">
+        <div class="card-header-left">
+          <span class="step-badge white">2</span>
+          <div>
+            <h2 class="card-title">秒懂紅綠燈決策卡（高壓現場防誤判）</h2>
+            <p id="traffic-subtitle" class="card-subtitle">持械／暴力攻擊事件・保命紅線與黃金前三步</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="card-body">
+        <div class="traffic-red">
+          <div class="traffic-header">
+            <span class="traffic-badge">禁</span>
+            <span>紅色保命紅線｜絕對禁止</span>
+          </div>
+          <ul id="red-list" class="rule-list"></ul>
+        </div>
+
+        <div class="traffic-green">
+          <div class="traffic-header">
+            <span class="traffic-badge">行</span>
+            <span>綠色黃金前三步｜立即執行</span>
+          </div>
+          <ul id="green-list" class="rule-list"></ul>
+        </div>
+
+        <div class="equip-box">
+          <div class="equip-header">
+            <div class="equip-title-wrap">
+              <span class="equip-badge">護</span>
+              <span>車站可用防護與應變用具配置速查</span>
+            </div>
+            <span style="font-size:11px; font-weight:800; color:#B45309;">高危情境優先取用</span>
+          </div>
+          <div id="equip-grid" class="equip-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 區塊 3：五大角色任務分工清單 -->
+    <section class="card">
+      <div class="card-header">
+        <div class="card-header-left">
+          <span class="step-badge green">3</span>
+          <div>
+            <h2 class="card-title">五大角色任務分工清單</h2>
+            <p class="card-subtitle">點擊任務項目打勾追蹤進度</p>
+          </div>
+        </div>
+        <div style="text-align:right; flex-shrink:0;">
+          <div id="progress-text" style="font-size:15px; font-weight:900; color:#34D399;">0 / 16</div>
+          <div style="font-size:10px; color:#94A3B8;">完成進度</div>
+        </div>
+      </div>
+      <div style="padding: 0 14px 10px 14px; background:#0F172A;">
+        <div class="progress-wrap">
+          <div id="progress-fill" class="progress-fill"></div>
+        </div>
+      </div>
+
+      <div id="roles-container" class="card-body"></div>
+    </section>
+
+    <!-- 區塊 4：車站人潮管制與救援動線配置 -->
+    <section class="card">
+      <div class="card-header green-grad">
+        <div class="card-header-left">
+          <span class="step-badge white">4</span>
+          <div>
+            <h2 class="card-title">車站人潮管制與救援動線配置</h2>
+            <p class="card-subtitle">雙向分流模式切換・防止逃生人潮與警消救援對撞</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="card-body">
+        <div class="rescue-exit-box">
+          <div class="rescue-exit-top">
+            <span class="rescue-exit-label">警消救護專用淨空出口鎖定：</span>
+            <span id="locked-exit-badge" style="font-size:11.5px; font-weight:900; background:#1D4ED8; color:#FFFFFF; padding:2px 8px; border-radius:6px;">尚未指定出口</span>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            <input id="input-rescue-exit" class="field-input" style="flex:1; min-width:160px;" type="text" placeholder="輸入指定出口，例：4號出口（無障礙電梯）" oninput="updateRescueExit(this.value)" />
+            <div class="exit-chips">
+              <button type="button" class="exit-chip" onclick="setRescueExit('1號出口')">1號出口</button>
+              <button type="button" class="exit-chip" onclick="setRescueExit('2號出口')">2號出口</button>
+              <button type="button" class="exit-chip" onclick="setRescueExit('3號出口')">3號出口</button>
+              <button type="button" class="exit-chip" onclick="setRescueExit('4號出口（無障礙電梯）')">4號出口(電梯)</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="mode-switch-grid">
+          <button id="mode-btn-A" class="mode-btn active-evac" onclick="switchCrowdMode('A')">
+            <div class="mode-btn-title">模式 A：緊急疏散與只出不進</div>
+            <div class="mode-btn-sub">驗票閘門緊急全開・引導全站旅客迅速離站</div>
+          </button>
+          <button id="mode-btn-B" class="mode-btn" onclick="switchCrowdMode('B')">
+            <div class="mode-btn-title">模式 B：局部封鎖與警消淨空動線</div>
+            <div class="mode-btn-sub">危險區域紅龍隔離・保留專用通道迎接警消</div>
+          </button>
+        </div>
+
+        <div id="zones-grid" class="zone-grid"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 底部固定單手操作列 -->
+  <footer class="bottom-dock">
+    <div class="bottom-dock-inner">
+      <button class="dock-btn-main" onclick="copyReportText()">一鍵複製標準 LINE 通報話術</button>
+      <button class="dock-btn-sec" onclick="window.scrollTo({top: 0, behavior: 'smooth'})">回頂部</button>
+      <button class="dock-btn-warn" onclick="resetAll()">重置</button>
+    </div>
+  </footer>
+
+  <script>
+    const STATION_DATA = {
+      R09: {
+        codeName: "R09 台大醫院",
+        reportStation: "R09 台大醫院站",
+        ext: "4122",
+        outerPhone: "02-2370-0946",
+        outerTel: "0223700946",
+        precinct: "介壽路派出所 02-2311-3081",
+        precinctDials: [{ name: "介壽路派出所", phone: "02-2311-3081", tel: "0223113081" }],
+        occHint: "紅線行控中心：4000（外線 02-2550-5289 / 文湖線行控：16-8105）",
+        neighbors: "R08/G10 中正紀念堂 (分機 4112/5112 / 外線 02-2321-7608)、R10 台北車站",
+        neighborDials: [{ name: "R08/G10 中正紀念堂", phone: "02-2321-7608", tel: "0223217608" }]
+      },
+      R08: {
+        codeName: "R08/G10 中正紀念堂",
+        reportStation: "R08/G10 中正紀念堂站",
+        ext: "4112 / 5112",
+        outerPhone: "02-2321-7608",
+        outerTel: "0223217608",
+        precinct: "仁愛路派出所 02-2321-2067 ｜ 介壽路派出所 02-2311-3081 ｜ 南昌路派出所 02-2321-8148",
+        precinctDials: [
+          { name: "仁愛路派出所", phone: "02-2321-2067", tel: "0223212067" },
+          { name: "介壽路派出所", phone: "02-2311-3081", tel: "0223113081" },
+          { name: "南昌路派出所", phone: "02-2321-8148", tel: "0223218148" }
+        ],
+        occHint: "紅線行控中心：4000 ｜ 綠線行控中心：5000（外線 02-2550-5289）",
+        neighbors: "R09 台大醫院 (分機 4122 / 外線 02-2370-0946)、R07/O06 東門 (分機 4102/7142 / 外線 02-3343-5077)、綠線小南門/古亭",
+        neighborDials: [
+          { name: "R09 台大醫院", phone: "02-2370-0946", tel: "0223700946" },
+          { name: "R07/O06 東門", phone: "02-3343-5077", tel: "0233435077" }
+        ]
+      },
+      R07: {
+        codeName: "R07/O06 東門",
+        reportStation: "R07/O06 東門站",
+        ext: "4102 / 7142",
+        outerPhone: "02-3343-5077",
+        outerTel: "0233435077",
+        precinct: "仁愛路派出所 02-2321-2067 ｜ 和平東路派出所 02-2321-8073",
+        precinctDials: [
+          { name: "仁愛路派出所", phone: "02-2321-2067", tel: "0223212067" },
+          { name: "和平東路派出所", phone: "02-2321-8073", tel: "0223218073" }
+        ],
+        occHint: "紅線行控中心：4000 ｜ 橘線行控中心：7000（外線 02-2550-5289）",
+        neighbors: "R08/G10 中正紀念堂 (分機 4112/5112 / 外線 02-2321-7608)、R06 大安森林公園 (分機 4092 / 外線 02-2709-8348)、橘線忠孝新生/古亭",
+        neighborDials: [
+          { name: "R08/G10 中正紀念堂", phone: "02-2321-7608", tel: "0223217608" },
+          { name: "R06 大安森林公園", phone: "02-2709-8348", tel: "0227098348" }
+        ]
+      },
+      R06: {
+        codeName: "R06 大安森林公園",
+        reportStation: "R06 大安森林公園站",
+        ext: "4092",
+        outerPhone: "02-2709-8348",
+        outerTel: "0227098348",
+        precinct: "新生南路派出所 02-2325-8611 ｜ 瑞安街派出所 02-2705-4164",
+        precinctDials: [
+          { name: "新生南路派出所", phone: "02-2325-8611", tel: "0223258611" },
+          { name: "瑞安街派出所", phone: "02-2705-4164", tel: "0227054164" }
+        ],
+        occHint: "紅線行控中心：4000（外線 02-2550-5289 / 文湖線行控：16-8105）",
+        neighbors: "R07/O06 東門 (分機 4102/7142 / 外線 02-3343-5077)、R05/BR09 大安 (分機 4082/16-3051 / 外線 02-2325-3272)",
+        neighborDials: [
+          { name: "R07/O06 東門", phone: "02-3343-5077", tel: "0233435077" },
+          { name: "R05/BR09 大安", phone: "02-2325-3272", tel: "0223253272" }
+        ]
+      },
+      R05: {
+        codeName: "R05/BR09 大安",
+        reportStation: "R05/BR09 大安站",
+        ext: "4082 / 16-3051",
+        outerPhone: "02-2325-3272",
+        outerTel: "0223253272",
+        precinct: "瑞安街派出所 02-2705-4164",
+        precinctDials: [{ name: "瑞安街派出所", phone: "02-2705-4164", tel: "0227054164" }],
+        occHint: "紅線行控中心：4000（外線 02-2550-5289 / 文湖線行控：16-8105、大安分機：16-3051）",
+        neighbors: "文湖線大安站 (BR09，分機 16-3051)、R06 大安森林公園 (分機 4092 / 外線 02-2709-8348)、R04 信義安和 (分機 4072 / 外線 02-2707-2831)",
+        neighborDials: [
+          { name: "R06 大安森林公園", phone: "02-2709-8348", tel: "0227098348" },
+          { name: "R04 信義安和", phone: "02-2707-2831", tel: "0227072831" }
+        ]
+      },
+      R04: {
+        codeName: "R04 信義安和",
+        reportStation: "R04 信義安和站",
+        ext: "4072",
+        outerPhone: "02-2707-2831",
+        outerTel: "0227072831",
+        precinct: "安和路派出所 02-2707-1446",
+        precinctDials: [{ name: "安和路派出所", phone: "02-2707-1446", tel: "0227071446" }],
+        occHint: "紅線行控中心：4000（外線 02-2550-5289 / 文湖線行控：16-8105）",
+        neighbors: "R05/BR09 大安 (分機 4082/16-3051 / 外線 02-2325-3272)、R03 台北101/世貿 (分機 4062 / 外線 02-2758-7739)",
+        neighborDials: [
+          { name: "R05/BR09 大安", phone: "02-2325-3272", tel: "0223253272" },
+          { name: "R03 台北101/世貿", phone: "02-2758-7739", tel: "0227587739" }
+        ]
+      },
+      R03: {
+        codeName: "R03 台北101/世貿",
+        reportStation: "R03 台北101/世貿站",
+        ext: "4062",
+        outerPhone: "02-2758-7739",
+        outerTel: "0227587739",
+        precinct: "三張犁派出所 02-2729-5561 ｜ 吳興街派出所 02-2739-8997",
+        precinctDials: [
+          { name: "三張犁派出所", phone: "02-2729-5561", tel: "0227295561" },
+          { name: "吳興街派出所", phone: "02-2739-8997", tel: "0227398997" }
+        ],
+        occHint: "紅線行控中心：4000（外線 02-2550-5289 / 文湖線行控：16-8105）",
+        neighbors: "R04 信義安和 (分機 4072 / 外線 02-2707-2831)、R02 象山 (分機 4052 / 外線 02-8780-0114)",
+        neighborDials: [
+          { name: "R04 信義安和", phone: "02-2707-2831", tel: "0227072831" },
+          { name: "R02 象山", phone: "02-8780-0114", tel: "0287800114" }
+        ]
+      },
+      R02: {
+        codeName: "R02 象山",
+        reportStation: "R02 象山站",
+        ext: "4052",
+        outerPhone: "02-8780-0114",
+        outerTel: "0287800114",
+        precinct: "三張犁派出所 02-2729-5561 ｜ 吳興街派出所 02-2739-8997",
+        precinctDials: [
+          { name: "三張犁派出所", phone: "02-2729-5561", tel: "0227295561" },
+          { name: "吳興街派出所", phone: "02-2739-8997", tel: "0227398997" }
+        ],
+        occHint: "紅線行控中心：4000（外線 02-2550-5289 / 文湖線行控：16-8105）",
+        neighbors: "R03 台北101/世貿 (分機 4062 / 外線 02-2758-7739)、R01 廣慈/奉天宮 (分機 4012 / 外線 02-2726-6734)",
+        neighborDials: [
+          { name: "R03 台北101/世貿", phone: "02-2758-7739", tel: "0227587739" },
+          { name: "R01 廣慈/奉天宮", phone: "02-2726-6734", tel: "0227266734" }
+        ]
+      },
+      R01: {
+        codeName: "R01 廣慈/奉天宮",
+        reportStation: "R01 廣慈/奉天宮站",
+        ext: "4012",
+        outerPhone: "02-2726-6734",
+        outerTel: "0227266734",
+        precinct: "福德街派出所 02-2727-3424",
+        precinctDials: [{ name: "福德街派出所", phone: "02-2727-3424", tel: "0227273424" }],
+        occHint: "紅線行控中心：4000（外線 02-2550-5289 / 文湖線行控：16-8105）",
+        neighbors: "R02 象山 (分機 4052 / 外線 02-8780-0114)",
+        neighborDials: [{ name: "R02 象山", phone: "02-8780-0114", tel: "0287800114" }]
+      }
+    };
+
+    const SCENARIO_DATA = {
+      attack: {
+        name: "持械／暴力攻擊事件",
+        badge: "最高戒備・保命疏散",
+        reportTitle: "車站持械暴力攻擊事件",
+        getReason: (loc) => `行車專員及現場站務專員回報：${loc}有一名不明男子持械揮舞並攻擊周遭旅客，現場旅客驚慌四散奔逃。`,
+        getResult: (stationName, neighbors) => `站長與站務專員立即啟動全站666緊急疏散廣播、將驗票閘門切換為緊急全開模式並引導旅客往安全出口撤離；第一時間通報行控中心請求列車過站不停（越站），並同步撥打110/119通報捷運警察隊及轄區警消到場；副段長到站後接替值班站長擔任現場指揮官，盤點現場狀況與處置進度後完整回報行控中心，並調度聯防鄰站（${neighbors}）執行進站限流與支援人力集結。`,
+        legalText: "是，涉嫌違反刑法及大眾捷運法第50條相關規定，已通報捷運警察隊到場依法偵辦。",
+        followUpText: "持續配合警消現場處置、啟動鄰站聯防支援，並完成NVR影像下載備查及日誌紀錄。",
+        redRules: [
+          "嚴禁站務人員、保全或清潔人員徒手奪刀或單獨近身制伏，確保自身生命安全第一！",
+          "嚴禁放任旅客在月台或穿堂層停留圍觀、拿起手機拍攝，防止發生二次傷害。",
+          "嚴禁讓緊急逃生人潮與警消救護進場動線共用同一出入口，避免對撞阻塞。"
+        ],
+        greenSteps: [
+          "1. 立即引導旅客背向攻擊者迅速撤離（月台往穿堂／出入口疏散，驗票閘門切緊急全開）。",
+          "2. 第一時間通報行控中心請求「列車過站不停（越站）」，並同步通報 110／119 捷警（分機 2192）支援。",
+          "3. 保持安全視線距離監控嫌疑人動向，指派保全於指定淨空出口引導警消直達現場。"
+        ]
+      },
+      explosive: {
+        name: "疑似爆裂物／危險物品",
+        badge: "警戒封鎖・淨空隔離",
+        reportTitle: "車站發現疑似爆裂物／危險物品事件",
+        getReason: (loc) => `站務專員巡檢回報：${loc}發現一具無主可疑包裹／疑似危險物品（外觀異常且無人認領），現場具有公共安全疑慮。`,
+        getResult: (stationName, neighbors) => `站長立即以紅龍劃設安全隔離區並清空周邊旅客（嚴格管制半徑15公尺內禁用無線電及手機），啟動緊急廣播疏導旅客遠離該區；通報行控中心請求站間hold車及列車過站不停，並同步通報110刑事防爆單位及捷運警察隊到場；副段長到站後接替值班站長擔任現場指揮官，盤點現場狀況掌握程度與處置進度後完整回報行控中心，並調度聯防鄰站（${neighbors}）於閘門外圍攔截分流。`,
+        legalText: "是，涉嫌違反刑法公共危險罪嫌及大眾捷運法第50條之1相關規定，已通報捷運警察隊及刑事防爆單位到場依法偵辦。",
+        followUpText: "持續配合防爆與警消人員現場處置、啟動鄰站聯防支援，並完成NVR全時段影像下載備查及日誌紀錄。",
+        redRules: [
+          "嚴禁觸碰、搬動、踢踹、開啟或以水潑灑任何疑似爆裂物／無主可疑包裹！",
+          "嚴禁在可疑物品半徑 15 公尺內使用無線電對講機或行動電話發話（防電波干擾引爆）。",
+          "嚴禁在未獲防爆小組確認安全前，擅自撤除隔離紅龍或恢復列車停靠載客。"
+        ],
+        greenSteps: [
+          "1. 立即以紅龍與人員建立至少 30 至 50 公尺安全隔離區，清空區域內所有旅客與工作人員。",
+          "2. 退至安全距離外通報行控中心請求列車hold車／越站，並同步通報 110 刑事／防爆單位及捷警（分機 2192）。",
+          "3. 啟動聯防鄰站於閘門前攔截分流，指派保全於地面指定出口引導警消與防爆人員進場。"
+        ]
+      },
+      smoke: {
+        name: "車站煙霧／縱火恐慌",
+        badge: "全站疏散・防踩踏",
+        reportTitle: "車站不明煙霧／疑似縱火緊急疏散事件",
+        getReason: (loc) => `行車專員回報：${loc}冒出不明濃煙並伴隨焦味，現場部分旅客驚慌推擠並向出口奔跑。`,
+        getResult: (stationName, neighbors) => `站長立即啟動全站666緊急疏散廣播、將驗票閘門切換緊急全開及停止電扶梯運轉引導旅客步行疏散；第一時間通報行控中心啟動車站緊急排煙模式並確認列車進站清車或過站不停，同步撥打119通知消防隊及捷運警察隊到場；副段長到站後接替值班站長擔任現場指揮官，盤點現場疏散與處置進度後完整回報行控中心，並調度聯防鄰站（${neighbors}）協助地面接駁與轉乘分流。`,
+        legalText: "是，疑涉刑法公共危險罪嫌及大眾捷運法第50條之1相關規定，已通報捷運警察隊及119消防單位到場依法查處。",
+        followUpText: "持續配合消防與警方現場處置、確認排煙設備復歸狀態，啟動鄰站聯防支援，並完成NVR影像下載備查及日誌紀錄。",
+        redRules: [
+          "嚴禁逆向擠入濃煙區或讓旅客折返月台拿取遺落物品，避免推擠引發連鎖踩踏事故。",
+          "嚴禁旅客搭乘一般電梯進行火煙疏散（無障礙電梯僅保留供行動不便者依程序協助或消防救護使用）。",
+          "嚴禁在缺乏呼吸防護裝備下，單獨盲目深入濃煙密布區域。"
+        ],
+        greenSteps: [
+          "1. 立即啟動全站緊急廣播與驗票閘門緊急全開，引導旅客採低姿勢沿避難指示燈向最近出口疏散。",
+          "2. 通報行控中心啟動車站緊急排煙模式，並確認列車進站清車或過站不停處置。",
+          "3. 清查各出入口與無障礙廁所是否仍有滯留旅客，派員於地面出口迎接 119 消防隊進場。"
+        ]
+      },
+      escalate: {
+        name: "旅客違規升級治安事件",
+        badge: "衝突升級・戒備隔離",
+        reportTitle: "旅客違規升級重大治安衝突事件",
+        getReason: (loc) => `站務專員回報：${loc}一名旅客違反乘車規定，經勸導無效後情緒失控大聲咆哮並推擠站務人員，引發周邊旅客恐慌。`,
+        getResult: (stationName, neighbors) => `現場站務人員保持安全戒備距離並開啟隨身密錄器錄影存證，站長迅速隔離周邊旅客、架設紅龍區隔衝突區域，同步通報行控中心及捷運警察隊到場制止；副段長到站後接替值班站長擔任現場指揮官，盤點現場狀況掌握程度與處置進度後完整回報行控中心，並視情況調度聯防鄰站（${neighbors}）機動人力支援戒備。`,
+        legalText: "是，涉嫌違反刑法及大眾捷運法第50條相關規定，已通報捷運警察隊到場依法偵辦。",
+        followUpText: "持續配合捷運警察隊現場處置、啟動鄰站聯防支援，並完成NVR及隨身密錄器影像下載備查及日誌紀錄。",
+        redRules: [
+          "嚴禁單人孤立與情緒失控旅客正面爭辯或進行挑釁性肢體接觸。",
+          "一旦對方亮出器械或動手攻擊，嚴禁停留在一般勸導程序，須立即切換為重大治安攻擊應變！",
+          "嚴禁在未通報支援下，單獨將滋事者帶入密閉辦公室內。"
+        ],
+        greenSteps: [
+          "1. 維持「兩人以上協同＋保持一臂以上安全距離」，開啟隨身密錄器及確認 NVR 錄影角度。",
+          "2. 評估已達攻擊或危害公共安全臨界點時，立即隔離周遭旅客並通報捷運警察隊（分機 2192）與行控中心。",
+          "3. 副段長／站長統一現場指揮窗口，必要時調度聯防鄰站機動人力到場協助維持秩序。"
+        ]
+      }
+    };
+
+    const ROLES_DATA = [
+      {
+        id: "deputy",
+        title: "1. 副段長（到站接替值班站長任現場指揮官・盤點處置進度・完整回報行控）",
+        headerClass: "bg-role-1",
+        tasks: [
+          "到站後立即與值班站長交接，接替擔任「現場指揮官」（穿戴識別背心），統一對口行控中心與警消指揮官。",
+          "全面盤點目前現場狀況掌握程度（嫌疑人／危險物動向、傷患人數、設備與列車過站不停／hold車／清車狀態）及各組處理進度。",
+          "彙整盤點結果將完整現場狀況回報行控中心（OCC），並統籌啟動跨站聯防鄰站限流與支援人力調度。"
+        ]
+      },
+      {
+        id: "station",
+        title: "2. 值班站長／站務專員（第一首要編組整合・666廣播引導・NVR調閱）",
+        headerClass: "bg-role-2",
+        tasks: [
+          "【第一首要】火警類型事件為啟動自衛消防編組；危安類型事件為車站執行人力整合支援。",
+          "啟動車站 666 緊急疏散廣播並將驗票閘門切換為「緊急全開模式」，引導旅客迅速往安全出口疏散。",
+          "於危險區域外圍架設紅龍隔離線，清點現場傷患人數與位置並調度站內 AED／急救箱初步救護。",
+          "協助調閱 NVR 監視器畫面追蹤嫌疑人動向與特徵，提供捷運警察隊及行控中心即時情資。"
+        ]
+      },
+      {
+        id: "security",
+        title: "3. 保全人員（協助引導旅客遠離危險區・警戒封鎖線外圍・引導警消進場）",
+        headerClass: "bg-role-3",
+        tasks: [
+          "站立於危險區域外圍安全距離處警戒，勸離好奇圍觀旅客，嚴防無關人員誤入封鎖線內。",
+          "駐守指定「警消救護專用出口」，第一時間迎接並引導捷運警察、110／119 人員直達事發現場。",
+          "維持緊急救援動線暢通，防止逃生旅客與救護擔架在樓梯口或驗票閘門處交會阻塞。"
+        ]
+      },
+      {
+        id: "cleaner",
+        title: "4. 清潔人員（配合張貼緊急管制告示・協助閘門／電扶梯口引導分流）",
+        headerClass: "bg-role-4",
+        tasks: [
+          "協助搬運紅龍伸縮隔離帶並於封閉出入口、電扶梯口張貼「緊急管制／暫停通行」告示牌。",
+          "站立於驗票閘門與轉折通道處協助引導旅客只出不進、依指示方向快速分流離站。",
+          "待警消解除封鎖並完成採證後，配合站務人員進行現場環境清理與營運復原整備。"
+        ]
+      },
+      {
+        id: "neighbors",
+        title: "5. 鄰站聯防支援（鄰站啟動進站限流／只出不進・預備支援人力與物資趕赴現場）",
+        headerClass: "bg-role-5",
+        tasks: [
+          "聯防鄰站立即於閘門前啟動進站限流或只出不進管制，透過廣播告知前方車站異常並引導轉乘。",
+          "集結鄰站機動支援人力，攜帶備用紅龍、指揮棒、緊急告示與急救箱趕赴事發車站報到。",
+          "配合運務中心預作地面公車接駁動線規劃，並協助記錄傷患後送醫院與事件時間軸。"
+        ]
+      }
+    ];
+
+    const CROWD_MODES = {
+      A: [
+        { title: "驗票閘門 (Gates)", tag: "緊急全開・只出不進", tagClass: "red", desc: "立即切換為「緊急全開模式」，人員駐守閘門外側勸阻進站旅客，引導站內旅客全速離站。" },
+        { title: "電扶梯／樓梯", tag: "停機改步行疏散", tagClass: "red", desc: "視人潮密度停止電扶梯運轉避免跌倒踩踏，引導旅客靠兩側快速步行往穿堂層與地面出口。" },
+        { title: "月台層 (Platform)", tag: "清空月台・列車越站", tagClass: "red", desc: "配合行控中心列車過站不停，由月台兩端往中央樓梯口集中引導疏散，確保月台無滯留人員。" },
+        { title: "警消救護專用通道", tag: "指定單一出口逆向淨空", tagClass: "blue", desc: "劃定離事發點最近之獨立出入口為警消專用通道，引導逃生旅客改走其他出口，避免人流對撞。" }
+      ],
+      B: [
+        { title: "驗票閘門 (Gates)", tag: "分區管制・局部開放", tagClass: "blue", desc: "靠近警戒區之閘門以紅龍封閉，遠離警戒區之閘門維持只出不進，嚴格過濾非救災人員進入。" },
+        { title: "電扶梯／樓梯", tag: "封鎖通往危險區動線", tagClass: "red", desc: "以紅龍與告示完全封閉通往事發月台／區域之樓梯與電扶梯，僅保留供警消與防爆人員通行。" },
+        { title: "月台層 (Platform)", tag: "劃設 30–50m 隔離線", tagClass: "red", desc: "維持安全警戒半徑，禁止任何人員越過封鎖線，保持現場完整以利警方採證或防爆處置。" },
+        { title: "警消救護專用通道", tag: "無障礙電梯＋直線淨空", tagClass: "blue", desc: "保全全程駐守專用出入口與無障礙電梯，確保救護擔架與警消重裝器材零阻礙直達現場。" }
+      ]
+    };
+
+    const EQUIPMENT_DATA = [
+      { id: "gasmask", name: "防毒面具（含護目鏡）", location: "主（副）詢問處", scenarios: ["smoke", "explosive"] },
+      { id: "baton", name: "防禦木棍", location: "主（副）詢問處、月台中央", scenarios: ["attack", "escalate"] },
+      { id: "shield", name: "防身盾牌", location: "主詢問處", scenarios: ["attack", "escalate"] },
+      { id: "fork", name: "防爆鋼叉", location: "主詢問處", scenarios: ["attack", "escalate"] },
+      { id: "gloves", name: "防割手套", location: "主詢問處", scenarios: ["attack", "escalate"] },
+      { id: "powerbank_ext", name: "行動電源滅火裝置", location: "主詢問處旁鐵櫃、月台中央", scenarios: ["smoke", "explosive"] }
+    ];
+
+    const appState = {
+      headerCollapsed: false,
+      scenario: "attack",
+      station: "R05",
+      timestamp: "",
+      timerSec: 0,
+      timerRunning: false,
+      timerId: null,
+      comm: { occ: 0, police: 0, center: 0, neighbors: 0 },
+      handover: { train: false, trainSkip: false, trainNormal: false, gate: false, police: false, casualty: false },
+      rescueExit: "",
+      checked: {},
+      crowdMode: "A"
+    };
+
+    const HANDOVER_META = {
+      gate: { off: "未確認", on: "已確認疏散完成" },
+      police: { off: "未到場", on: "已到場／已派員接應" },
+      casualty: { off: "確認中", on: "已清點掌握" }
+    };
+
+    const COMM_STATES = [
+      { label: "未回報", cls: "status-0" },
+      { label: "已回報", cls: "status-2" }
+    ];
+
+    function toggleHeaderCollapse() {
+      appState.headerCollapsed = !appState.headerCollapsed;
+      const header = document.getElementById("sticky-header");
+      const btn = document.getElementById("btn-toggle-header");
+      if (appState.headerCollapsed) {
+        header.classList.add("collapsed");
+        btn.textContent = "展開延伸列 ▼";
+      } else {
+        header.classList.remove("collapsed");
+        btn.textContent = "收合延伸列 ▲";
+      }
+    }
+
+    function formatNow() {
+      const d = new Date();
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      const dd = String(d.getDate()).padStart(2, "0");
+      const hh = String(d.getHours()).padStart(2, "0");
+      const min = String(d.getMinutes()).padStart(2, "0");
+      return `${mm}/${dd}_${hh}:${min}`;
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      document.getElementById("toast-msg").textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 2500);
+    }
+
+    function toggleHandover(key) {
+      if (key === "train") {
+        appState.handover.train = !appState.handover.train;
+        if (!appState.handover.train) {
+          appState.handover.trainSkip = false;
+          appState.handover.trainNormal = false;
+        }
+      } else {
+        appState.handover[key] = !appState.handover[key];
+      }
+      renderHandover();
+    }
+
+    function onTrainOptionChange() {
+      appState.handover.trainSkip = !!document.getElementById("train-opt-skip")?.checked;
+      appState.handover.trainNormal = !!document.getElementById("train-opt-normal")?.checked;
+      renderHandover();
+    }
+
+    function renderHandover() {
+      let pending = 0;
+      const trainOk = appState.handover.train;
+      if (!trainOk) pending++;
+      const trainCard = document.getElementById("ho-card-train");
+      const trainVal = document.getElementById("ho-val-train");
+      const trainSub = document.getElementById("train-sub-options");
+      if (trainCard && trainVal && trainSub) {
+        trainCard.className = trainOk ? "ho-card ok" : "ho-card";
+        if (!trainOk) {
+          trainVal.textContent = "未確認";
+          trainSub.classList.remove("show");
+        } else {
+          const chosen = [];
+          if (appState.handover.trainSkip) chosen.push("1. 安排過站不停");
+          if (appState.handover.trainNormal) chosen.push("2. 列車正常進出站");
+          trainVal.textContent = chosen.length > 0 ? `已確認（${chosen.join("、")}）` : "已確認";
+          trainSub.classList.add("show");
+        }
+      }
+      if (document.getElementById("train-opt-skip")) document.getElementById("train-opt-skip").checked = appState.handover.trainSkip;
+      if (document.getElementById("train-opt-normal")) document.getElementById("train-opt-normal").checked = appState.handover.trainNormal;
+
+      ["gate", "police", "casualty"].forEach(k => {
+        const ok = appState.handover[k];
+        if (!ok) pending++;
+        const card = document.getElementById(`ho-card-${k}`);
+        const val = document.getElementById(`ho-val-${k}`);
+        if (card && val) {
+          card.className = ok ? "ho-card ok" : "ho-card";
+          val.textContent = ok ? HANDOVER_META[k].on : HANDOVER_META[k].off;
+        }
+      });
+
+      const sumEl = document.getElementById("handover-summary");
+      if (sumEl) {
+        sumEl.textContent = pending === 0 ? "✔ 4 項關鍵狀態全數掌握" : `尚有 ${pending} 項待確認`;
+        sumEl.style.color = pending === 0 ? "#059669" : "#B91C1C";
+      }
+    }
+
+    function insertChip(fieldId, snippet) {
+      const el = document.getElementById(fieldId);
+      if (!el) return;
+      el.dataset.touched = "1";
+      const start = el.selectionStart ?? el.value.length;
+      const end = el.selectionEnd ?? el.value.length;
+      el.value = el.value.slice(0, start) + snippet + el.value.slice(end);
+      el.focus();
+      el.selectionStart = el.selectionEnd = start + snippet.length;
+      renderReport();
+    }
+
+    function setRescueExit(val) {
+      const input = document.getElementById("input-rescue-exit");
+      if (input) input.value = val;
+      updateRescueExit(val, true);
+    }
+
+    function updateRescueExit(val, logIt = false) {
+      const trimmed = val.trim();
+      appState.rescueExit = trimmed;
+      const badge = document.getElementById("locked-exit-badge");
+      if (badge) {
+        badge.textContent = trimmed ? `指定淨空：${trimmed}` : "尚未指定出口";
+        badge.style.background = trimmed ? "#059669" : "#1D4ED8";
+      }
+      if (logIt && trimmed) showToast(`已鎖定警消專用出口：${trimmed}`);
+      switchCrowdMode(appState.crowdMode, true);
+    }
+
+    window.onload = function () {
+      appState.timestamp = formatNow();
+      renderRoles();
+      renderHandover();
+      selectScenario("attack", true);
+      onStationChange(true);
+      switchCrowdMode("A", true);
+      updateTimerDisplay();
+    };
+
+    function renderEquipment(scenarioKey) {
+      const grid = document.getElementById("equip-grid");
+      if (!grid) return;
+      const sorted = [...EQUIPMENT_DATA].sort((a, b) => (a.scenarios.includes(scenarioKey) ? 0 : 1) - (b.scenarios.includes(scenarioKey) ? 0 : 1));
+      grid.innerHTML = sorted.map(item => {
+        const isRec = item.scenarios.includes(scenarioKey);
+        return `
+          <div class="equip-item ${isRec ? "recommended" : ""}">
+            <div class="equip-item-top">
+              <span class="equip-name">${item.name}</span>
+              ${isRec ? '<span class="equip-rec-tag">本情境優先取用</span>' : ''}
+            </div>
+            <div class="equip-loc">配置位置：${item.location}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function selectScenario(key, silent = false) {
+      appState.scenario = key;
+      const data = SCENARIO_DATA[key];
+      document.querySelectorAll(".scen-btn").forEach(btn => btn.classList.remove("active"));
+      document.getElementById(`scen-btn-${key}`)?.classList.add("active");
+      document.getElementById("scen-badge").textContent = data.badge;
+      document.getElementById("traffic-subtitle").textContent = `${data.name}・保命紅線與黃金前三步`;
+      document.getElementById("red-list").innerHTML = data.redRules.map(r => `<li><span style="color:#DC2626; font-weight:900;">✖</span><span>${r}</span></li>`).join("");
+      document.getElementById("green-list").innerHTML = data.greenSteps.map(g => `<li><span>${g}</span></li>`).join("");
+      renderEquipment(key);
+      if (!silent) {
+        const st = STATION_DATA[appState.station] || STATION_DATA.R05;
+        document.getElementById("input-reason").value = data.getReason("【事發位置】");
+        document.getElementById("input-result").value = data.getResult(st.reportStation, st.neighbors);
+        document.getElementById("input-legal").value = data.legalText;
+        document.getElementById("input-followup").value = data.followUpText;
+        showToast(`已切換情境：${data.name}`);
+      }
+      renderReport();
+    }
+
+    function onStationChange(silent = false) {
+      const code = document.getElementById("station-select").value;
+      appState.station = code;
+      const st = STATION_DATA[code];
+
+      document.getElementById("station-outer-dial-btn").href = `tel:${st.outerTel}`;
+      document.getElementById("station-outer-dial-name").textContent = `${st.codeName}外線`;
+      document.getElementById("station-outer-dial-num").textContent = st.outerPhone;
+
+      document.getElementById("precinct-dial-wrap").innerHTML = st.precinctDials.map(p =>
+        `<a href="tel:${p.tel}" class="dial-chip-btn"><span>📞</span><span>${p.name} ${p.phone}</span></a>`
+      ).join("");
+
+      document.getElementById("neighbors-dial-wrap").innerHTML = st.neighborDials.map(n =>
+        `<a href="tel:${n.tel}" class="dial-chip-btn"><span>📞</span><span>${n.name} ${n.phone}</span></a>`
+      ).join("");
+
+      document.getElementById("neighbor-text").textContent = st.neighbors;
+      document.getElementById("station-ext-display").textContent = `${st.codeName}：分機 ${st.ext}（外線 ${st.outerPhone}）`;
+      document.getElementById("police-precinct-desc").textContent = `捷運警察隊分機：2192 ｜ 轄區：${st.precinct}。`;
+      document.getElementById("occ-ext-desc").textContent = `${st.occHint}。通報事發站與位置，請求列車過站不停（越站）／hold車／清車及啟動緊急廣播。`;
+      document.getElementById("neighbors-ext-desc").textContent = `聯防鄰站：${st.neighbors}。通知啟動進站限流／只出不進，並集結機動人力與紅龍支援到場。`;
+
+      renderReport();
+      if (!silent) showToast(`已鎖定事發車站：${st.codeName}`);
+    }
+
+    function refreshTimestamp() {
+      appState.timestamp = formatNow();
+      renderReport();
+      showToast(`已更新通報時間為：${appState.timestamp}`);
+    }
+
+    function renderReport() {
+      const scen = SCENARIO_DATA[appState.scenario];
+      const st = STATION_DATA[appState.station];
+      const timeStr = appState.timestamp || formatNow();
+
+      const reasonEl = document.getElementById("input-reason");
+      const resultEl = document.getElementById("input-result");
+      const legalEl = document.getElementById("input-legal");
+      const followupEl = document.getElementById("input-followup");
+
+      if (reasonEl && reasonEl.value === "" && !reasonEl.dataset.touched) reasonEl.value = scen.getReason("【事發位置】");
+      if (resultEl && resultEl.value === "" && !resultEl.dataset.touched) resultEl.value = scen.getResult(st.reportStation, st.neighbors);
+      if (legalEl && legalEl.value === "" && !legalEl.dataset.touched) legalEl.value = scen.legalText;
+      if (followupEl && followupEl.value === "" && !followupEl.dataset.touched) followupEl.value = scen.followUpText;
+
+      [reasonEl, resultEl, legalEl, followupEl].forEach(el => {
+        if (el && !el.dataset.bound) {
+          el.addEventListener("input", () => { el.dataset.touched = "1"; });
+          el.dataset.bound = "1";
+        }
+      });
+
+      document.getElementById("report-preview").textContent =
+`【${scen.reportTitle}】
+【時間】${timeStr}
+【車站】${st.reportStation}
+【事由】${reasonEl ? reasonEl.value : ""}
+【處理結果】${resultEl ? resultEl.value : ""}
+【是否違法/違規】${legalEl ? legalEl.value : ""}
+【後續追蹤】${followupEl ? followupEl.value : ""}`;
+    }
+
+    function copyReportText() {
+      const text = document.getElementById("report-preview").textContent;
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        showToast("已複製標準通報格式，可直接貼入公務機 LINE 群組！");
+      } catch (e) {
+        showToast("複製失敗，請長按預覽框手動複製");
+      }
+      document.body.removeChild(ta);
+    }
+
+    function cycleComm(key) {
+      appState.comm[key] = (appState.comm[key] + 1) % 2;
+      const st = COMM_STATES[appState.comm[key]];
+      const btn = document.getElementById(`comm-btn-${key}`);
+      btn.textContent = st.label;
+      btn.className = `status-pill ${st.cls}`;
+    }
+
+    function toggleTimer() {
+      const btn = document.getElementById("btn-timer-toggle");
+      const iconPlay = document.getElementById("icon-play");
+      const iconPause = document.getElementById("icon-pause");
+      if (appState.timerRunning) {
+        clearInterval(appState.timerId);
+        appState.timerRunning = false;
+        btn.className = "icon-btn btn-start";
+        iconPlay.style.display = "block";
+        iconPause.style.display = "none";
+      } else {
+        appState.timerRunning = true;
+        btn.className = "icon-btn btn-pause";
+        iconPlay.style.display = "none";
+        iconPause.style.display = "block";
+        appState.timerId = setInterval(() => {
+          appState.timerSec++;
+          updateTimerDisplay();
+        }, 1000);
+      }
+    }
+
+    function resetTimer() {
+      clearInterval(appState.timerId);
+      appState.timerRunning = false;
+      appState.timerSec = 0;
+      const btn = document.getElementById("btn-timer-toggle");
+      btn.className = "icon-btn btn-start";
+      document.getElementById("icon-play").style.display = "block";
+      document.getElementById("icon-pause").style.display = "none";
+      updateTimerDisplay();
+    }
+
+    function updateTimerDisplay() {
+      const mins = String(Math.floor(appState.timerSec / 60)).padStart(2, "0");
+      const secs = String(appState.timerSec % 60).padStart(2, "0");
+      document.getElementById("timer-display").textContent = `${mins}:${secs}`;
+
+      const banner = document.getElementById("phase-banner");
+      const title = document.getElementById("phase-title");
+      const tag = document.getElementById("phase-tag");
+
+      if (appState.timerSec < 180) {
+        banner.className = "phase-banner";
+        title.textContent = "0–3分 保命隔離";
+        tag.textContent = "保命・隔離・通報";
+      } else if (appState.timerSec < 600) {
+        banner.className = "phase-banner phase-2";
+        title.textContent = "3–10分 跨站聯防";
+        tag.textContent = "鄰站限流・動線分流";
+      } else {
+        banner.className = "phase-banner phase-3";
+        title.textContent = "10+分 警消接管";
+        tag.textContent = "採證備查・逐步復原";
+      }
+    }
+
+    function renderRoles() {
+      const container = document.getElementById("roles-container");
+      let total = 0, done = 0;
+      container.innerHTML = ROLES_DATA.map(role => {
+        const tasksHtml = role.tasks.map((task, idx) => {
+          const tid = `${role.id}_${idx}`;
+          total++;
+          const isChecked = !!appState.checked[tid];
+          if (isChecked) done++;
+          return `
+            <div class="task-row ${isChecked ? "checked" : ""}" onclick="toggleTask('${tid}')">
+              <div class="task-checkbox">${isChecked ? "✓" : ""}</div>
+              <div class="task-text">${task}</div>
+            </div>
+          `;
+        }).join("");
+        return `<div class="role-card"><div class="role-card-head ${role.headerClass}">${role.title}</div><div>${tasksHtml}</div></div>`;
+      }).join("");
+      const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+      document.getElementById("progress-text").textContent = `${done} / ${total}`;
+      document.getElementById("progress-fill").style.width = `${pct}%`;
+    }
+
+    function toggleTask(tid) {
+      appState.checked[tid] = !appState.checked[tid];
+      renderRoles();
+    }
+
+    function switchCrowdMode(mode, silent = false) {
+      appState.crowdMode = mode;
+      document.getElementById("mode-btn-A").className = mode === "A" ? "mode-btn active-evac" : "mode-btn";
+      document.getElementById("mode-btn-B").className = mode === "B" ? "mode-btn active-rescue" : "mode-btn";
+      const exitSuffix = appState.rescueExit ? `【已鎖定淨空出口：${appState.rescueExit}】` : "";
+      document.getElementById("zones-grid").innerHTML = CROWD_MODES[mode].map((z, idx) => `
+        <div class="zone-card">
+          <div class="zone-title"><span>${z.title}</span><span class="zone-tag ${z.tagClass}">${z.tag}</span></div>
+          <p class="zone-desc">${idx === 3 && exitSuffix ? '<strong style="color:#B91C1C;">' + exitSuffix + '</strong> ' : ''}${z.desc}</p>
+        </div>
+      `).join("");
+      if (!silent) showToast(mode === "A" ? "已切換：模式 A 緊急疏散" : "已切換：模式 B 局部封鎖");
+    }
+
+    function resetAll() {
+      resetTimer();
+      appState.timestamp = formatNow();
+      ["input-reason", "input-result", "input-legal", "input-followup"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) { el.value = ""; delete el.dataset.touched; }
+      });
+      appState.comm = { occ: 0, police: 0, center: 0, neighbors: 0 };
+      ["occ", "police", "center", "neighbors"].forEach(k => {
+        const btn = document.getElementById(`comm-btn-${k}`);
+        btn.textContent = COMM_STATES[0].label;
+        btn.className = `status-pill ${COMM_STATES[0].cls}`;
+      });
+      appState.handover = { train: false, trainSkip: false, trainNormal: false, gate: false, police: false, casualty: false };
+      renderHandover();
+      appState.rescueExit = "";
+      if (document.getElementById("input-rescue-exit")) document.getElementById("input-rescue-exit").value = "";
+      updateRescueExit("", false);
+      appState.checked = {};
+      renderRoles();
+      selectScenario("attack", true);
+      switchCrowdMode("A", true);
+      renderReport();
+      showToast("已重置所有狀態");
+    }
+  </script>
+</body>
+</html>
